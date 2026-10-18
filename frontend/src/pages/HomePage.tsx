@@ -97,31 +97,78 @@ function CiteButton({ article, magazine }: { article: Article; magazine?: Magazi
   )
 }
 
+function SkeletonBar({ className = '', label }: { className?: string; label?: string }) {
+  return (
+    <span
+      className={`block rounded-md bg-brand-100/70 animate-pulse ${className}`}
+      role={label ? 'status' : undefined}
+      aria-label={label}
+    />
+  )
+}
+
+function RecentSkeleton() {
+  return (
+    <li className="bg-white border border-linha rounded-2xl p-5 sm:p-6 flex flex-col gap-4" aria-hidden="true">
+      <div className="flex gap-4">
+        <SkeletonBar className="w-[76px] h-[100px] shrink-0 rounded-lg" />
+        <div className="flex-1 flex flex-col gap-3">
+          <SkeletonBar className="h-[26px] w-28 rounded-full" />
+          <SkeletonBar className="h-5 w-full" />
+          <SkeletonBar className="h-5 w-3/4" />
+        </div>
+      </div>
+      <div className="flex flex-col gap-2">
+        <SkeletonBar className="h-3.5 w-full" />
+        <SkeletonBar className="h-3.5 w-full" />
+        <SkeletonBar className="h-3.5 w-2/3" />
+      </div>
+      <SkeletonBar className="h-3.5 w-1/2" />
+      <div className="mt-auto pt-4 border-t border-linha flex items-center justify-between">
+        <SkeletonBar className="h-4 w-24" />
+        <div className="flex gap-2">
+          <SkeletonBar className="w-11 h-11 rounded-[10px]" />
+          <SkeletonBar className="w-11 h-11 rounded-[10px]" />
+        </div>
+      </div>
+    </li>
+  )
+}
+
 export default function HomePage() {
   const navigate = useNavigate()
-  const { magazines } = useMagazines()
+  const { magazines, loading: magazinesLoading } = useMagazines()
   const [query, setQuery] = useState('')
   const [areaSlug, setAreaSlug] = useState('')
   const [recent, setRecent] = useState<Article[]>([])
+  const [recentStatus, setRecentStatus] = useState<'loading' | 'ok' | 'error'>('loading')
+  const [attempt, setAttempt] = useState(0)
   const [total, setTotal] = useState<number | null>(null)
   const [facets, setFacets] = useState<SearchFacets | undefined>()
   const [areaCounts, setAreaCounts] = useState<Record<string, number>>({})
   const [siteStats, setSiteStats] = useState<SiteStats | null>(null)
   const [trending, setTrending] = useState<string[]>(SUGGESTIONS)
 
+  // Artigos recentes e total: refeito pelo botao "Tentar novamente"
   useEffect(() => {
     let active = true
+    setRecentStatus('loading')
     searchArticles({ query: '', searchType: 'simple', filters: NO_FILTERS, page: 1, limit: 3 })
       .then((res) => {
         if (!active) return
         setRecent(res.articles)
         setTotal(res.total)
         setFacets(res.facets)
+        setRecentStatus('ok')
       })
-      .catch(() => {
-        // Sem API a pagina continua utilizavel: os numeros ficam como "—"
-      })
+      .catch(() => active && setRecentStatus('error'))
+    return () => {
+      active = false
+    }
+  }, [attempt])
 
+  useEffect(() => {
+    let active = true
     fetchStats()
       .then((st) => active && setSiteStats(st))
       .catch(() => null)
@@ -157,6 +204,7 @@ export default function HomePage() {
   const recentCards: (Article | null)[] = recent.length > 0 ? recent : [null, null, null]
   const magazineCards: (Magazine | null)[] = magazines.length > 0 ? magazines : [null, null, null, null]
 
+  const statsLoading = recentStatus === 'loading' && !siteStats
   const fmt = (n: number | null | undefined) => (n === null || n === undefined ? '—' : NUMBER_FORMAT.format(n))
   const stats = [
     { value: fmt(siteStats?.articles ?? total), label: 'artigos indexados' },
@@ -256,7 +304,7 @@ export default function HomePage() {
               }`}
             >
               <dd className="order-1 font-display font-bold text-[32px] lg:text-[44px] text-brand-600 leading-tight tabular-nums">
-                {stat.value}
+                {statsLoading ? <SkeletonBar className="h-9 lg:h-11 w-24 mt-1" label="Carregando" /> : stat.value}
               </dd>
               <dt className="order-2 text-[15px]">{stat.label}</dt>
             </div>
@@ -270,8 +318,24 @@ export default function HomePage() {
           <div id="recentes">
             <SectionTitle title="Artigos recentes" to="/artigos" linkLabel="Ver todos os artigos" />
           </div>
-          <ul className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {recentCards.map((article, idx) => {
+          {recentStatus === 'error' && (
+            <div role="alert" className="bg-white border border-linha rounded-2xl p-8 text-center flex flex-col items-center gap-4">
+              <p className="text-[15px]">Não foi possível carregar os artigos agora. Verifique sua conexão e tente de novo.</p>
+              <button
+                type="button"
+                onClick={() => setAttempt((n) => n + 1)}
+                className="h-11 px-6 rounded-[10px] bg-verde-600 hover:bg-verde-700 text-white font-semibold transition-colors"
+              >
+                Tentar novamente
+              </button>
+            </div>
+          )}
+          <ul
+            className={`grid gap-6 md:grid-cols-2 lg:grid-cols-3 ${recentStatus === 'error' ? 'hidden' : ''}`}
+            aria-busy={recentStatus === 'loading'}
+          >
+            {recentStatus === 'loading' && [0, 1, 2].map((i) => <RecentSkeleton key={`carregando-${i}`} />)}
+            {recentStatus !== 'loading' && recentCards.map((article, idx) => {
               const magazine = article ? magazineById.get(article.magazine_id) : undefined
               const year = formatYear(article?.publication_date)
               const authors = article?.authors ?? []
@@ -299,7 +363,7 @@ export default function HomePage() {
                     </div>
                   </div>
                   <p className="text-sm leading-relaxed line-clamp-3 break-anywhere">{excerpt}</p>
-                  <div className="text-[13px] flex flex-col gap-1">
+                  <div className="text-[13px] flex flex-col gap-1 mt-auto">
                     <p className="font-medium text-brand-600 line-clamp-2 break-anywhere">
                       {authors.length > 0
                         ? authors.length > 3
@@ -309,7 +373,7 @@ export default function HomePage() {
                     </p>
                     <p>{magazine?.description ?? magazine?.name ?? '—'} · {year || '—'}</p>
                   </div>
-                  <div className="mt-auto pt-4 border-t border-linha flex items-center justify-between gap-3">
+                  <div className="pt-4 border-t border-linha flex items-center justify-between gap-3">
                     {article ? (
                       <Link
                         to={`/article/${article.id}`}
@@ -364,6 +428,18 @@ export default function HomePage() {
           <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {magazineCards.map((magazine, i) => {
               const count = magazine ? countByMagazine.get(magazine.id) : undefined
+              if (magazinesLoading && !magazine) {
+                return (
+                  <li key={`carregando-${i}`} aria-hidden="true" className="h-full bg-white border border-linha rounded-2xl p-5 flex gap-4">
+                    <SkeletonBar className="w-[76px] h-[100px] shrink-0 rounded-lg" />
+                    <span className="flex-1 flex flex-col gap-2.5">
+                      <SkeletonBar className="h-4 w-full" />
+                      <SkeletonBar className="h-4 w-2/3" />
+                      <SkeletonBar className="h-3.5 w-20 mt-auto" />
+                    </span>
+                  </li>
+                )
+              }
               const inner = (
                 <>
                   <MagazineCover magazine={magazine ?? undefined} />

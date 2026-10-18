@@ -100,7 +100,7 @@ export default function AreasPage() {
                     ))}
                   </div>
 
-                  <div className="border-t border-linha pt-4">
+                  <div className="border-t border-linha pt-4 mt-auto">
                     <Link
                       to={searchLink(area.term)}
                       className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-verde-600 hover:text-verde-700"

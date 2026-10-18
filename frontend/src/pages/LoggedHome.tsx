@@ -183,7 +183,7 @@ export default function LoggedHome() {
                     {timeAgo(e.created_at)}
                   </p>
                   <h3 className="text-[22px] font-semibold leading-snug break-anywhere">{e.query}</h3>
-                  <p className="text-[13px] pb-3 border-b border-linha">{historyMeta(e)}</p>
+                  <p className="text-[13px] pb-3 border-b border-linha mt-auto">{historyMeta(e)}</p>
                   <div className="flex gap-2">
                     <Link to={repeatLink(e.query)} className={outline}>
                       Repetir busca
@@ -235,7 +235,7 @@ export default function LoggedHome() {
                         {article.title}
                       </Link>
                     </h3>
-                    <p className="text-xs pb-3 border-b border-linha">{cardMeta(article)}</p>
+                    <p className="text-xs pb-3 border-b border-linha mt-auto">{cardMeta(article)}</p>
                     <div className="flex gap-2">
                       {link ? (
                         <a href={link} target="_blank" rel="noopener noreferrer" className={outline}>
@@ -297,7 +297,7 @@ export default function LoggedHome() {
                         {article.title}
                       </Link>
                     </h3>
-                    <p className="text-xs">{cardMeta(article)}</p>
+                    <p className="text-xs mt-auto">{cardMeta(article)}</p>
                   </li>
                 )
               })}
