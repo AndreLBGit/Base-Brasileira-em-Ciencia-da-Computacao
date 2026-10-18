@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef } from 'react'
 import { searchArticles } from '../api/articles'
-import type { Article, SearchFilters, SearchFacets, SearchType } from '../types'
+import { DEFAULT_FILTER_OPTIONS } from '../types'
+import type { Article, SearchFilters, SearchFacets, SearchType, FilterSearchOptions } from '../types'
 
 const DEFAULT_ITEMS_PER_PAGE = 10
 
@@ -14,6 +15,7 @@ export interface SearchState {
   query: string
   searchType: SearchType
   filters: SearchFilters
+  options: FilterSearchOptions
   hasSearched: boolean
   limit: number
 }
@@ -38,6 +40,7 @@ export function useSearch() {
     query: '',
     searchType: 'simple',
     filters: defaultFilters,
+    options: DEFAULT_FILTER_OPTIONS,
     hasSearched: false,
     limit: DEFAULT_ITEMS_PER_PAGE,
   })
@@ -45,7 +48,14 @@ export function useSearch() {
   const abortRef = useRef<AbortController | null>(null)
 
   const doSearch = useCallback(
-    async (query: string, searchType: SearchType, filters: SearchFilters, page: number, limit: number) => {
+    async (
+      query: string,
+      searchType: SearchType,
+      filters: SearchFilters,
+      options: FilterSearchOptions,
+      page: number,
+      limit: number,
+    ) => {
       if (abortRef.current) abortRef.current.abort()
       abortRef.current = new AbortController()
 
@@ -56,6 +66,7 @@ export function useSearch() {
           query,
           searchType,
           filters,
+          options,
           page,
           limit,
         })
@@ -100,36 +111,37 @@ export function useSearch() {
   )
 
   const search = useCallback(
-    (query: string, searchType?: SearchType, filters?: SearchFilters) => {
+    (query: string, searchType?: SearchType, filters?: SearchFilters, options?: FilterSearchOptions) => {
       const type = searchType ?? state.searchType
       const f = filters ?? state.filters
-      setState((prev) => ({ ...prev, query, searchType: type, filters: f, page: 1 }))
-      doSearch(query, type, f, 1, state.limit)
+      const o = options ?? state.options
+      setState((prev) => ({ ...prev, query, searchType: type, filters: f, options: o, page: 1 }))
+      doSearch(query, type, f, o, 1, state.limit)
     },
-    [state.searchType, state.filters, state.limit, doSearch],
+    [state.searchType, state.filters, state.options, state.limit, doSearch],
   )
 
   const setPage = useCallback(
     (page: number) => {
-      doSearch(state.query, state.searchType, state.filters, page, state.limit)
+      doSearch(state.query, state.searchType, state.filters, state.options, page, state.limit)
     },
-    [state.query, state.searchType, state.filters, state.limit, doSearch],
+    [state.query, state.searchType, state.filters, state.options, state.limit, doSearch],
   )
 
   const setFilters = useCallback(
     (filters: SearchFilters) => {
       setState((prev) => ({ ...prev, filters, page: 1 }))
-      doSearch(state.query, state.searchType, filters, 1, state.limit)
+      doSearch(state.query, state.searchType, filters, state.options, 1, state.limit)
     },
-    [state.query, state.searchType, state.limit, doSearch],
+    [state.query, state.searchType, state.options, state.limit, doSearch],
   )
 
   const setLimit = useCallback(
     (limit: number) => {
       setState((prev) => ({ ...prev, limit, page: 1 }))
-      doSearch(state.query, state.searchType, state.filters, 1, limit)
+      doSearch(state.query, state.searchType, state.filters, state.options, 1, limit)
     },
-    [state.query, state.searchType, state.filters, doSearch],
+    [state.query, state.searchType, state.filters, state.options, doSearch],
   )
 
   const setSearchType = useCallback((searchType: SearchType) => {

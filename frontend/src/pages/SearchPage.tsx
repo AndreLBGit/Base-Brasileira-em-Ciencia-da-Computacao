@@ -8,7 +8,11 @@ import { AREAS, inferArea } from '../data/areas'
 import { addHistory } from '../api/account'
 import { useAuth } from '../context/AuthContext'
 import { downloadCsv } from '../lib/csv'
-import type { Article, Magazine, SearchFacets, SearchFilters } from '../types'
+import FilterSearchPanel from '../components/search/FilterSearchPanel'
+import BooleanBuilder, { EMPTY_CLAUSE, clausesToText } from '../components/search/BooleanBuilder'
+import { ALL_TYPE_VALUES, clausesFromParams, filterDraftFromParams, orderedYears } from '../lib/filterSearchParams'
+import { DEFAULT_FILTER_OPTIONS } from '../types'
+import type { Article, BooleanClause, FilterSearchOptions, Magazine, SearchFacets, SearchFilters, SearchType } from '../types'
 
 const NUMBER_FORMAT = new Intl.NumberFormat('pt-BR')
 const PAGE_SIZES = [10, 20, 50]
@@ -23,11 +27,11 @@ const TYPES = [
 ]
 
 const BOOLEAN_HELP = [
-  'AND — ambos os termos: redes neurais AND aprendizado',
-  'OR — qualquer um dos termos: machine learning OR aprendizado de máquina',
-  'NOT — excluir termo: inteligência artificial NOT robótica',
-  'Aspas — frase exata: "processamento de linguagem natural"',
-  'Agrupamento: (redes OR grafos) AND algoritmos',
+  'Cada linha tem os termos e o campo onde procurar (título, resumo, autor...).',
+  'AND — a linha também precisa casar: redes AND grafos',
+  'OR — basta casar uma das linhas: redes OR grafos',
+  'NOT — exclui o que casar a linha: redes NOT hardware',
+  'As linhas são combinadas de cima para baixo: (1 AND 2) OR 3.',
 ]
 
 function formatYear(dateStr?: string): string {
@@ -319,6 +323,12 @@ export default function SearchPage() {
   } = useSearch()
 
   const [text, setText] = useState('')
+  // Rascunho do painel "Filtros da pesquisa": so vale ao clicar em Buscar
+  const [draftOptions, setDraftOptions] = useState<FilterSearchOptions>(DEFAULT_FILTER_OPTIONS)
+  const [draftTypes, setDraftTypes] = useState<string[]>(ALL_TYPE_VALUES)
+  const [draftYearFrom, setDraftYearFrom] = useState('')
+  const [draftYearTo, setDraftYearTo] = useState('')
+  const [clauses, setClauses] = useState<BooleanClause[]>([{ ...EMPTY_CLAUSE }])
   const [showFilters, setShowFilters] = useState(() => window.innerWidth >= 1024)
   const [showPanel, setShowPanel] = useState(() => window.innerWidth >= 1280)
   const [view, setView] = useState<'list' | 'table'>('list')
@@ -331,18 +341,44 @@ export default function SearchPage() {
   // Links de outras telas chegam com ?q=termo e/ou ?magazine=id; sem parametros lista tudo
   const urlQuery = searchParams.get('q')
   const urlMagazine = searchParams.get('magazine')
+  const urlParamsKey = searchParams.toString()
   useEffect(() => {
     const magazineId = urlMagazine ? Number(urlMagazine) : null
     const q = urlQuery ?? ''
     setText(q)
     pendingRecord.current = q.trim() || null
-    search(q, 'simple', {
-      ...filters,
-      magazine_id: magazineId !== null && !isNaN(magazineId) ? magazineId : null,
-    })
+    const magazineFilter = magazineId !== null && !isNaN(magazineId) ? magazineId : null
+    // A tela inicial abre a busca ja em "Por filtros" (?mode=filter&in=...&method=...)
+    const draft = filterDraftFromParams(new URLSearchParams(urlParamsKey))
+    if (draft) {
+      setDraftOptions(draft.options)
+      setDraftTypes(draft.types)
+      setDraftYearFrom(draft.yearFrom)
+      setDraftYearTo(draft.yearTo)
+      search(
+        q,
+        'filter',
+        {
+          ...filters,
+          magazine_id: magazineFilter,
+          year_from: draft.yearFrom ? Number(draft.yearFrom) : null,
+          year_to: draft.yearTo ? Number(draft.yearTo) : null,
+        },
+        { ...draft.options, article_types: draft.types.length === ALL_TYPE_VALUES.length ? [] : draft.types },
+      )
+      return
+    }
+    // ?mode=boolean&clauses=[...] vem da busca booleana da tela inicial
+    if (searchParams.get('mode') === 'boolean') {
+      const rows = clausesFromParams(new URLSearchParams(urlParamsKey))
+      setClauses(rows)
+      search(clausesToText(rows), 'boolean', { ...filters, magazine_id: magazineFilter }, { ...draftOptions, clauses: rows })
+      return
+    }
+    search(q, 'simple', { ...filters, magazine_id: magazineFilter })
     // so reage a mudanca da URL; filtros e tipo atuais vem do estado
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlQuery, urlMagazine])
+  }, [urlQuery, urlMagazine, urlParamsKey])
 
   // Guarda a busca no historico quando os resultados chegam; filtros e paginas nao contam como busca nova
   useEffect(() => {
@@ -365,11 +401,31 @@ export default function SearchPage() {
   const magById = useMemo(() => new Map(magazines.map((m) => [m.id, m])), [magazines])
   const offset = (page - 1) * itemsPerPage
   const advanced = searchType === 'boolean'
+  const byFilter = searchType === 'filter'
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    if (advanced) {
+      const summary = clausesToText(clauses)
+      pendingRecord.current = summary || null
+      search(summary, 'boolean', filters, { ...draftOptions, clauses })
+      return
+    }
     pendingRecord.current = text.trim() || null
-    search(text.trim(), searchType, filters)
+    if (!byFilter) {
+      search(text.trim(), searchType, filters)
+      return
+    }
+    const [yearFrom, yearTo] = orderedYears(draftYearFrom, draftYearTo)
+    const toYear = (v: string) => (v ? Number(v) : null)
+    // todos (ou nenhum) tipo marcado = sem restricao de tipo
+    const types = draftTypes.length === ALL_TYPE_VALUES.length ? [] : draftTypes
+    search(
+      text.trim(),
+      'filter',
+      { ...filters, year_from: toYear(yearFrom), year_to: toYear(yearTo) },
+      { ...draftOptions, article_types: types },
+    )
   }
 
   function patchFilters(patch: Partial<SearchFilters>) {
@@ -483,6 +539,17 @@ export default function SearchPage() {
     </div>
   )
 
+  const submitButton = (
+    <button
+      type="submit"
+      className="h-12 px-8 rounded-[10px] bg-verde-600 hover:bg-verde-700 text-white font-semibold text-base
+                 inline-flex items-center justify-center gap-2 transition-colors"
+    >
+      <Search className="w-[18px] h-[18px]" aria-hidden="true" />
+      Buscar
+    </button>
+  )
+
   const checkboxClass = 'w-4 h-4 shrink-0 accent-[#16325c]'
 
   return (
@@ -491,58 +558,95 @@ export default function SearchPage() {
         <h1 className="text-center text-[34px] lg:text-[44px] font-semibold text-brand-600">Publicações</h1>
 
         {/* Busca */}
-        <div className="mt-8 flex items-center gap-3 text-[15px] text-brand-600">
-          <span className="font-medium">Busca avançada</span>
-          <Switch
-            checked={advanced}
-            onChange={(v) => setSearchType(v ? 'boolean' : 'simple')}
-            label="Busca avançada (operadores booleanos)"
-          />
-          <span className="relative group">
-            <button type="button" className="text-verde-600 p-1" aria-label="Como usar a busca avançada">
-              <Info className="w-[18px] h-[18px]" aria-hidden="true" />
-            </button>
-            <span
-              role="tooltip"
-              className="hidden group-hover:block group-focus-within:block absolute z-20 left-0 top-full mt-1 w-[320px]
-                         max-w-[80vw] bg-white border border-linha rounded-xl shadow-card-hover p-4 text-[13px] text-tinta"
-            >
-              <strong className="block text-brand-600 mb-2">Operadores da busca avançada</strong>
-              <ul className="flex flex-col gap-1.5">
-                {BOOLEAN_HELP.map((h) => (
-                  <li key={h}>{h}</li>
-                ))}
-              </ul>
+        <div className="mt-8 flex flex-wrap items-center gap-3 text-[15px] text-brand-600">
+          <span className="font-medium">Tipo de busca</span>
+          <div
+            role="tablist"
+            aria-label="Tipo de busca"
+            className="inline-flex rounded-[10px] border border-linha bg-white overflow-hidden"
+          >
+            {(
+              [
+                ['simple', 'Padrão'],
+                ['boolean', 'Booleana'],
+                ['filter', 'Por filtros'],
+              ] as [SearchType, string][]
+            ).map(([type, label]) => (
+              <button
+                key={type}
+                type="button"
+                role="tab"
+                aria-selected={searchType === type}
+                onClick={() => setSearchType(type)}
+                className={`h-10 px-4 text-sm font-semibold transition-colors ${
+                  searchType === type ? 'bg-brand-600 text-white' : 'text-brand-600 hover:bg-brand-50'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {advanced && (
+            <span className="relative group">
+              <button type="button" className="text-verde-600 p-1" aria-label="Como usar a busca booleana">
+                <Info className="w-[18px] h-[18px]" aria-hidden="true" />
+              </button>
+              <span
+                role="tooltip"
+                className="hidden group-hover:block group-focus-within:block absolute z-20 left-0 top-full mt-1 w-[320px]
+                           max-w-[80vw] bg-white border border-linha rounded-xl shadow-card-hover p-4 text-[13px] text-tinta"
+              >
+                <strong className="block text-brand-600 mb-2">Operadores da busca booleana</strong>
+                <ul className="flex flex-col gap-1.5">
+                  {BOOLEAN_HELP.map((h) => (
+                    <li key={h}>{h}</li>
+                  ))}
+                </ul>
+              </span>
             </span>
-          </span>
+          )}
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 flex flex-col sm:flex-row gap-3" role="search">
-          <div className="flex flex-1 min-w-0 bg-white border border-linha rounded-[10px] overflow-hidden focus-within:border-brand-300">
-            <Select
-              value="publicacoes"
-              label="Tipo de busca"
-              options={[{ value: 'publicacoes', label: 'Publicações' }]}
-              className="[&>select]:border-0 [&>select]:rounded-none [&>select]:h-12 [&>select]:w-[170px] border-r border-linha"
-            />
-            <input
-              type="search"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder={advanced ? 'Ex.: "machine learning" AND redes NOT hardware' : 'Título, autor, palavra-chave ou resumo'}
-              aria-label="Buscar publicações"
-              className="flex-1 min-w-0 h-12 px-4 text-base bg-transparent outline-none"
-            />
-          </div>
-          <button
-            type="submit"
-            className="h-12 px-8 rounded-[10px] bg-verde-600 hover:bg-verde-700 text-white font-semibold text-base
-                       inline-flex items-center justify-center gap-2 transition-colors"
-          >
-            <Search className="w-[18px] h-[18px]" aria-hidden="true" />
-            Buscar
-          </button>
+        <form onSubmit={handleSubmit} className="mt-4">
+          {advanced ? (
+            <BooleanBuilder clauses={clauses} onChange={setClauses} submit={submitButton} />
+          ) : (
+            <div className="flex flex-col sm:flex-row gap-3" role="search">
+            <div className="flex flex-1 min-w-0 bg-white border border-linha rounded-[10px] overflow-hidden focus-within:border-brand-300">
+              <Select
+                value="publicacoes"
+                label="Tipo de busca"
+                options={[{ value: 'publicacoes', label: 'Publicações' }]}
+                className="[&>select]:border-0 [&>select]:rounded-none [&>select]:h-12 [&>select]:w-[170px] border-r border-linha"
+              />
+              <input
+                type="search"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder={byFilter
+                      ? 'Termos a buscar (use os filtros abaixo para refinar)'
+                      : 'Título, autor, palavra-chave ou resumo'}
+                aria-label="Buscar publicações"
+                className="flex-1 min-w-0 h-12 px-4 text-base bg-transparent outline-none"
+              />
+            </div>
+            {submitButton}
+            </div>
+          )}
         </form>
+
+        {byFilter && (
+          <FilterSearchPanel
+            options={draftOptions}
+            onOptionsChange={setDraftOptions}
+            yearFrom={draftYearFrom}
+            yearTo={draftYearTo}
+            onYearFromChange={setDraftYearFrom}
+            onYearToChange={setDraftYearTo}
+            types={draftTypes}
+            onTypesChange={setDraftTypes}
+          />
+        )}
 
         {/* Barra de ferramentas */}
         <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-[15px] text-brand-600">

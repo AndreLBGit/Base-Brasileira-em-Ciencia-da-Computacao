@@ -77,7 +77,35 @@ export interface SearchResponse {
   facets?: SearchFacets
 }
 
-export type SearchType = 'simple' | 'boolean'
+export type SearchType = 'simple' | 'boolean' | 'filter'
+
+export type BooleanOp = 'AND' | 'OR' | 'NOT'
+export type BooleanField = 'all' | 'title' | 'abstract' | 'keywords' | 'author'
+
+/** Uma linha da busca booleana; o operador da primeira linha nao conta. */
+export interface BooleanClause {
+  op: BooleanOp
+  term: string
+  field: BooleanField
+}
+
+/** Opcoes da busca por filtros (so valem quando searchType === 'filter'). */
+export interface FilterSearchOptions {
+  search_in: 'title' | 'abstract' | 'keywords' | 'author' | 'all'
+  match_mode: 'any' | 'all' | 'phrase' | 'weighted'
+  /** valores de article_type; vazio = todos os tipos */
+  article_types: string[]
+  max_results: number
+  /** linhas da busca booleana (searchType === 'boolean') */
+  clauses?: BooleanClause[]
+}
+
+export const DEFAULT_FILTER_OPTIONS: FilterSearchOptions = {
+  search_in: 'all',
+  match_mode: 'weighted',
+  article_types: [],
+  max_results: 1000,
+}
 
 export interface SearchFilters {
   magazine_id: number | null

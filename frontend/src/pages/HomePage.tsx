@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Check } from 'lucide-react'
+import { Check, ChevronDown, SlidersHorizontal, Braces } from 'lucide-react'
 import { searchArticles } from '../api/articles'
 import { fetchStats, fetchTrending, type SiteStats } from '../api/insights'
 import MagazineCover from '../components/articles/MagazineCover'
 import AreaIcon from '../components/ui/AreaIcon'
 import Dropdown from '../components/ui/Dropdown'
+import FilterSearchPanel from '../components/search/FilterSearchPanel'
+import BooleanBuilder, { EMPTY_CLAUSE } from '../components/search/BooleanBuilder'
+import { DEFAULT_FILTER_DRAFT, clausesToParams, filterDraftToParams } from '../lib/filterSearchParams'
 import { useMagazines } from '../hooks/useMagazines'
 import { AREAS, inferArea, searchLink } from '../data/areas'
 import { buildCitation } from '../lib/citation'
-import type { Article, Magazine, SearchFacets, SearchFilters } from '../types'
+import type { Article, BooleanClause, Magazine, SearchFacets, SearchFilters } from '../types'
 import iconSearch from '../assets/icons/search.svg'
 import iconArrow from '../assets/icons/arrow-right.svg'
 import iconDownload from '../assets/icons/download.svg'
@@ -140,6 +143,11 @@ export default function HomePage() {
   const { magazines, loading: magazinesLoading } = useMagazines()
   const [query, setQuery] = useState('')
   const [areaSlug, setAreaSlug] = useState('')
+  // Os tres tipos de busca sao exclusivos: padrao, booleana ou por filtros
+  const [mode, setMode] = useState<'simple' | 'boolean' | 'filter'>('simple')
+  const showFilters = mode === 'filter'
+  const [draft, setDraft] = useState(DEFAULT_FILTER_DRAFT)
+  const [clauses, setClauses] = useState<BooleanClause[]>([{ ...EMPTY_CLAUSE }])
   const [recent, setRecent] = useState<Article[]>([])
   const [recentStatus, setRecentStatus] = useState<'loading' | 'ok' | 'error'>('loading')
   const [attempt, setAttempt] = useState(0)
@@ -218,14 +226,15 @@ export default function HomePage() {
     e.preventDefault()
     const area = AREAS.find((a) => a.slug === areaSlug)
     // A busca por texto usa uma unica frase: com texto digitado ele vale, sem texto vale o termo da area
-    navigate(searchLink(query.trim() || area?.term || ''))
+    // Na booleana o termo vem das linhas, nao do campo simples
+    navigate(searchLink(mode === 'boolean' ? '' : query.trim() || area?.term || '', mode === 'filter' ? filterDraftToParams(draft) : mode === 'boolean' ? clausesToParams(clauses) : undefined))
   }
 
   return (
     <main>
       {/* Destaque */}
       <section className="bg-brand-600">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-16 py-12 lg:py-0 lg:h-[580px] flex items-center gap-12">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-16 py-12 lg:py-10 lg:min-h-[580px] flex items-center gap-12">
           <div className="flex-1 min-w-0 lg:max-w-[780px] flex flex-col gap-5 lg:gap-6">
             <p className="text-amarelo-400 text-[13px] font-semibold uppercase tracking-[0.12em]">
               Acervo aberto da computação brasileira
@@ -238,39 +247,101 @@ export default function HomePage() {
               organizada.
             </p>
 
-            <form
-              role="search"
-              onSubmit={handleSubmit}
-              className="bg-white border border-linha rounded-[14px] p-2 pl-5 flex items-center gap-3"
-            >
-              <img src={iconSearch} alt="" aria-hidden="true" className="w-[22px] h-[22px] shrink-0" />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                aria-label="Buscar artigos"
-                placeholder="Título, autor, palavra-chave ou DOI"
-                className="flex-1 min-w-0 h-12 bg-transparent text-base sm:text-[17px] text-brand-700
-                           placeholder:text-[#6b6b6b] focus:outline-none"
-              />
-              <div className="hidden sm:flex h-11 items-center border-l border-linha pl-3 pr-1 shrink-0">
-                <Dropdown
-                  label="Área"
-                  value={areaSlug}
-                  onChange={setAreaSlug}
-                  options={[{ value: '', label: 'Todas as áreas' }, ...AREAS.map((a) => ({ value: a.slug, label: a.label }))]}
-                  buttonClassName="text-[15px] text-tinta max-w-[190px] hover:text-brand-600"
-                  panelClassName="min-w-[280px]"
+            {mode === 'boolean' ? (
+              <form onSubmit={handleSubmit}>
+                <BooleanBuilder
+                  clauses={clauses}
+                  onChange={setClauses}
+                  hintClassName="text-tinta-claro"
+                  submit={
+                    <button
+                      type="submit"
+                      className="h-12 px-6 rounded-[10px] bg-verde-600 hover:bg-verde-700 text-white font-semibold
+                                 text-base transition-colors"
+                    >
+                      Buscar
+                    </button>
+                  }
                 />
-              </div>
-              <button
-                type="submit"
-                className="h-12 px-5 sm:px-6 rounded-[10px] bg-verde-600 hover:bg-verde-700 text-white
-                           font-semibold text-base transition-colors"
+              </form>
+            ) : (
+              <form
+                role="search"
+                onSubmit={handleSubmit}
+                className="bg-white border border-linha rounded-[14px] p-2 pl-5 flex items-center gap-3"
               >
-                Buscar
-              </button>
-            </form>
+                <img src={iconSearch} alt="" aria-hidden="true" className="w-[22px] h-[22px] shrink-0" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  aria-label="Buscar artigos"
+                  placeholder="Título, autor, palavra-chave ou DOI"
+                  className="flex-1 min-w-0 h-12 bg-transparent text-base sm:text-[17px] text-brand-700
+                             placeholder:text-[#6b6b6b] focus:outline-none"
+                />
+                <div className="hidden sm:flex h-11 items-center border-l border-linha pl-3 pr-1 shrink-0">
+                  <Dropdown
+                    label="Área"
+                    value={areaSlug}
+                    onChange={setAreaSlug}
+                    options={[{ value: '', label: 'Todas as áreas' }, ...AREAS.map((a) => ({ value: a.slug, label: a.label }))]}
+                    buttonClassName="text-[15px] text-tinta max-w-[190px] hover:text-brand-600"
+                    panelClassName="min-w-[280px]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="h-12 px-5 sm:px-6 rounded-[10px] bg-verde-600 hover:bg-verde-700 text-white
+                             font-semibold text-base transition-colors"
+                >
+                  Buscar
+                </button>
+              </form>
+            )}
+
+            <div className="flex flex-col gap-3 -mt-2">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                <button
+                  type="button"
+                  onClick={() => setMode((m) => (m === 'filter' ? 'simple' : 'filter'))}
+                  aria-expanded={showFilters}
+                  aria-controls="filtros-home"
+                  className="inline-flex items-center gap-2 text-sm font-semibold text-creme hover:text-white"
+                >
+                  <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+                  Filtros da pesquisa
+                  <ChevronDown className={`w-4 h-4 transition-transform ${showFilters ? 'rotate-180' : ''}`} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode((m) => (m === 'boolean' ? 'simple' : 'boolean'))}
+                  aria-pressed={mode === 'boolean'}
+                  className={`inline-flex items-center gap-2 text-sm font-semibold hover:text-white ${
+                    mode === 'boolean' ? 'text-amarelo-400' : 'text-creme'
+                  }`}
+                >
+                  <Braces className="w-4 h-4" aria-hidden="true" />
+                  Busca booleana
+                  {mode === 'boolean' && <Check className="w-4 h-4" aria-hidden="true" />}
+                </button>
+              </div>
+              {showFilters && (
+                <div id="filtros-home" className="[&>fieldset]:mt-0">
+                  <FilterSearchPanel
+                    compact
+                    options={draft.options}
+                    onOptionsChange={(options) => setDraft((d) => ({ ...d, options }))}
+                    yearFrom={draft.yearFrom}
+                    yearTo={draft.yearTo}
+                    onYearFromChange={(yearFrom) => setDraft((d) => ({ ...d, yearFrom }))}
+                    onYearToChange={(yearTo) => setDraft((d) => ({ ...d, yearTo }))}
+                    types={draft.types}
+                    onTypesChange={(types) => setDraft((d) => ({ ...d, types }))}
+                  />
+                </div>
+              )}
+            </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="text-sm text-tinta-claro">Mais buscados:</span>
