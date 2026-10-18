@@ -25,6 +25,10 @@ class MagazineStats(BaseModel):
     issues: Optional[int] = None
     with_doi: int = 0
     issn: Optional[str] = None
+    # artigos com licenca aberta comprovada (CC); os demais sao desconhecidos
+    open_access: int = 0
+    # palavras-chave mais usadas (minusculas), para mostrar os temas da revista
+    top_keywords: List[dict] = []
     types: Dict[str, int] = {}
 
 
@@ -33,11 +37,11 @@ def magazines_stats(db: Session = Depends(get_db)):
     """Numeros de cada revista numa chamada so (artigos, anos, edicoes, DOI, ISSN, tipos)."""
     rows = db.query(
         Article.magazine_id, Article.publication_date, Article.volume, Article.issue,
-        Article.doi, Article.issn, Article.article_type,
+        Article.doi, Article.issn, Article.article_type, Article.open_access, Article.keywords,
     ).all()
     acc: Dict[int, dict] = {}
-    for mag_id, date, volume, issue, doi, issn, kind in rows:
-        a = acc.setdefault(mag_id, {"n": 0, "years": [], "issues": set(), "doi": 0, "issn": Counter(), "types": Counter()})
+    for mag_id, date, volume, issue, doi, issn, kind, open_access, keywords in rows:
+        a = acc.setdefault(mag_id, {"n": 0, "years": [], "issues": set(), "doi": 0, "issn": Counter(), "types": Counter(), "oa": 0, "kw": Counter()})
         a["n"] += 1
         if date:
             a["years"].append(date.year)
@@ -48,6 +52,10 @@ def magazines_stats(db: Session = Depends(get_db)):
         if issn:
             a["issn"][issn] += 1
         a["types"][kind or "artigo"] += 1
+        if open_access:
+            a["oa"] += 1
+        if isinstance(keywords, list):
+            a["kw"].update({k.strip().lower() for k in keywords if isinstance(k, str) and k.strip()})
 
     result = []
     for m in db.query(Magazine).order_by(Magazine.id).all():
@@ -63,6 +71,8 @@ def magazines_stats(db: Session = Depends(get_db)):
             issues=len(a["issues"]) or None,
             with_doi=a["doi"],
             issn=a["issn"].most_common(1)[0][0] if a["issn"] else None,
+            open_access=a["oa"],
+            top_keywords=[{"keyword": k, "count": c} for k, c in a["kw"].most_common(30)],
             types=dict(a["types"]),
         ))
     return result
