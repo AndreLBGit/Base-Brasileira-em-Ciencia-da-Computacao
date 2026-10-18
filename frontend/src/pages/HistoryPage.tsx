@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { MagazineName } from '../components/articles/MagazineCover'
 import { Bell, Check, Clock, Download, RotateCw, Search, Trash2, X } from 'lucide-react'
 import { clearHistory, deleteHistoryEntry, fetchHistory, fetchSaved, fetchTopSearches } from '../api/account'
 import { useAlertAction } from '../components/account/useAlertAction'
@@ -59,7 +60,7 @@ export default function HistoryPage() {
     return GROUP_ORDER.filter((g) => map.has(g)).map((g) => ({ group: g, items: map.get(g)! }))
   }, [entries])
 
-  const magById = new Map(magazines.map((m) => [m.id, m.name]))
+  const magById = new Map(magazines.map((m) => [m.id, m]))
   if (!user) return null
 
   async function remove(id: number) {
@@ -245,7 +246,7 @@ export default function HistoryPage() {
                     {article.title}
                   </Link>
                   <p className="text-xs mt-1">
-                    {magById.get(article.magazine_id) ?? '—'} · {article.publication_date ? new Date(article.publication_date).getFullYear() : '—'}
+                    <MagazineName magazine={magById.get(article.magazine_id)} /> · {article.publication_date ? new Date(article.publication_date).getFullYear() : '—'}
                   </p>
                 </li>
               ))}

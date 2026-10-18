@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import MagazineCover, { MagazineName } from '../components/articles/MagazineCover'
 import { Link, useParams, useNavigate, useLocation } from 'react-router-dom'
 import { ArrowLeft, Bookmark, BookmarkCheck, Check, Copy, Download, Quote, Share2 } from 'lucide-react'
 import { fetchArticleById, searchArticles } from '../api/articles'
@@ -338,9 +339,7 @@ export default function ArticleDetailPage() {
           {/* Lateral */}
           <aside className="flex flex-col gap-5" aria-label="Informações da publicação">
             <section className="bg-brand-600 text-white rounded-2xl p-6 flex items-center gap-4">
-              <span className="w-14 h-14 rounded-xl bg-creme text-brand-600 inline-flex items-center justify-center font-display font-bold text-sm shrink-0 px-1 text-center leading-tight">
-                {magazine?.name ?? '—'}
-              </span>
+              <MagazineCover magazine={magazine ?? undefined} size="sm" />
               <div className="min-w-0 flex flex-col gap-1">
                 <p className="text-[11px] font-semibold tracking-[0.1em] uppercase text-amarelo-400">Publicado em</p>
                 <p className="font-semibold text-[15px] leading-snug break-anywhere">
@@ -399,7 +398,7 @@ export default function ArticleDetailPage() {
                       <span className="text-[15px] font-semibold text-brand-600">—</span>
                     )}
                     <span className="text-xs">
-                      {rel ? (magazineById.get(rel.magazine_id)?.name ?? '—') : '—'} · {rel ? formatYear(rel.publication_date) : '—'}
+                      <MagazineName magazine={rel ? magazineById.get(rel.magazine_id) : undefined} /> · {rel ? formatYear(rel.publication_date) : '—'}
                     </span>
                   </li>
                 ))}

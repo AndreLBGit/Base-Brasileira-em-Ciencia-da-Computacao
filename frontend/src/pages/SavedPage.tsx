@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bookmark } from 'lucide-react'
+import { MagazineName } from '../components/articles/MagazineCover'
 import { fetchSaved } from '../api/account'
 import { useAuth } from '../context/AuthContext'
 import { useMagazines } from '../hooks/useMagazines'
@@ -19,7 +20,7 @@ export default function SavedPage() {
       .catch(() => setError('Não foi possível carregar seus artigos salvos.'))
   }, [])
 
-  const magById = new Map(magazines.map((m) => [m.id, m.name]))
+  const magById = new Map(magazines.map((m) => [m.id, m]))
 
   async function remove(id: number) {
     try {
@@ -58,7 +59,7 @@ export default function SavedPage() {
                 </h2>
                 <p className="text-[13px] italic line-clamp-2">{(article.authors ?? []).join(' · ') || '—'}</p>
                 <p className="text-xs">
-                  {magById.get(article.magazine_id) ?? '—'} · {article.publication_date ? new Date(article.publication_date).getFullYear() : '—'} · salvo em{' '}
+                  <MagazineName magazine={magById.get(article.magazine_id)} /> · {article.publication_date ? new Date(article.publication_date).getFullYear() : '—'} · salvo em{' '}
                   {new Date(/Z|[+-]\d\d:?\d\d$/.test(saved_at) ? saved_at : `${saved_at}Z`).toLocaleDateString('pt-BR')}
                 </p>
               </div>

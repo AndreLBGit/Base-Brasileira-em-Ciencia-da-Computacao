@@ -10,6 +10,11 @@ export interface MagazineStats {
   issues?: number
   withDoi: number
   issn?: string
+  /** Ultimo ano com publicacao */
+  until?: number
+  /** Artigos com licenca aberta comprovada */
+  openAccess: number
+  topKeywords: { keyword: string; count: number }[]
 }
 
 /** Numeros de todas as revistas, vindos do servidor numa chamada so. */
@@ -32,6 +37,9 @@ export function useMagazineStats(magazines: Magazine[]) {
                 issues: r.issues ?? undefined,
                 withDoi: r.with_doi,
                 issn: r.issn ?? undefined,
+                until: r.last_year ?? undefined,
+                openAccess: r.open_access,
+                topKeywords: r.top_keywords,
               },
             ]),
           ),

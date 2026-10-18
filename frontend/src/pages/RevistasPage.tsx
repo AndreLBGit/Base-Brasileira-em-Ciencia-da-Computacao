@@ -4,7 +4,10 @@ import { ExternalLink } from 'lucide-react'
 import ListToolbar from '../components/ui/ListToolbar'
 import { useMagazines } from '../hooks/useMagazines'
 import { useMagazineStats } from '../hooks/useMagazineStats'
-import { magazineSite, siglaClass } from '../lib/magazineStyle'
+import MagazineCover from '../components/articles/MagazineCover'
+import { AREAS } from '../data/areas'
+import { magazineSite } from '../lib/magazineStyle'
+import type { MagazineStats } from '../hooks/useMagazineStats'
 import type { Magazine } from '../types'
 import iconArrow from '../assets/icons/arrow-right.svg'
 
@@ -21,6 +24,27 @@ const SORTS = [
   { value: 'nome', label: 'Ordenar por nome' },
   { value: 'artigos', label: 'Ordenar por artigos' },
 ]
+
+/** Uma revista e "em atividade" se publicou no ano corrente ou no anterior. */
+const isActive = (s?: MagazineStats) => !!s?.until && s.until >= new Date().getFullYear() - 1
+
+/**
+ * Temas da revista: as areas do site cujo termo aparece nas palavras-chave mais usadas (as duas com mais
+ * artigos); sem nenhuma area reconhecida, as proprias palavras-chave mais usadas.
+ */
+function themesOf(s?: MagazineStats): string[] {
+  if (!s || s.topKeywords.length === 0) return []
+  const byArea = AREAS.map((area) => ({
+    label: area.label,
+    count: s.topKeywords.filter((k) => k.keyword.includes(area.term.toLowerCase())).reduce((n, k) => n + k.count, 0),
+  }))
+    .filter((a) => a.count > 0)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 2)
+    .map((a) => a.label)
+  if (byArea.length > 0) return byArea
+  return s.topKeywords.slice(0, 2).map((k) => k.keyword.charAt(0).toUpperCase() + k.keyword.slice(1))
+}
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
@@ -41,11 +65,11 @@ export default function RevistasPage() {
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
     return magazines
-      .filter((m) => !q || `${m.name} ${m.description ?? ''}`.toLowerCase().includes(q))
+      .filter((m) => !q || `${m.name} ${m.description ?? ''} ${stats[m.id]?.issn ?? ''}`.toLowerCase().includes(q))
       .filter((m) => {
-        // Todas as revistas vem de repositorios OAI-PMH abertos; o backend nao guarda a licenca por revista
+        if (chip === 'aberto') return (stats[m.id]?.openAccess ?? 0) > 0
         if (chip === 'doi') return (stats[m.id]?.withDoi ?? 0) > 0
-        if (chip === 'ativas') return m.is_active
+        if (chip === 'ativas') return m.is_active && isActive(stats[m.id])
         return true
       })
       .sort((a, b) =>
@@ -88,33 +112,42 @@ export default function RevistasPage() {
               return (
                 <li key={m?.id ?? `vazio-${i}`} className="bg-white border border-linha rounded-2xl p-6 flex flex-col gap-4">
                   <div className="flex items-start gap-4">
-                    <span
-                      className={`w-14 h-14 rounded-xl shrink-0 flex items-center justify-center text-center font-display font-bold
-                                  tracking-[0.04em] leading-tight px-1 ${(m?.name.length ?? 1) > 5 ? 'text-[11px]' : 'text-base'} ${
-                                    m ? siglaClass(m) : 'bg-brand-100 text-brand-600'
-                                  }`}
-                    >
-                      {m?.name ?? '—'}
-                    </span>
+                    <MagazineCover magazine={m ?? undefined} />
                     <div className="min-w-0">
                       <h2 className="text-lg font-semibold leading-snug text-brand-600 break-anywhere">
                         {m ? (m.description ?? m.name) : '—'}
                       </h2>
-                      {/* O backend ainda nao guarda ISSN */}
-                      <p className="text-xs mt-0.5">ISSN —</p>
+                      <p className="text-xs mt-0.5">ISSN {s?.issn ?? '—'}</p>
                     </div>
                   </div>
 
-                  {/* O backend ainda nao classifica as revistas por area */}
                   <div className="flex flex-wrap gap-2">
-                    <span className="h-6 px-2.5 inline-flex items-center rounded-full bg-brand-100 text-brand-600 text-[11px] font-semibold">
-                      —
-                    </span>
+                    {themesOf(s).map((theme) => (
+                      <span
+                        key={theme}
+                        className="h-6 px-2.5 inline-flex items-center rounded-full bg-brand-100 text-brand-600 text-[11px] font-semibold"
+                      >
+                        {theme}
+                      </span>
+                    ))}
+                    {s && s.openAccess > 0 && (
+                      <span
+                        className="h-6 px-2.5 inline-flex items-center rounded-full bg-amarelo-100 text-[#8a6a00] text-[11px] font-semibold"
+                        title="Artigos com licença aberta (Creative Commons) informada pela revista"
+                      >
+                        Acesso aberto · {NUMBER_FORMAT.format(s.openAccess)} de {NUMBER_FORMAT.format(s.total)}
+                      </span>
+                    )}
+                    {!s && (
+                      <span className="h-6 px-2.5 inline-flex items-center rounded-full bg-brand-100 text-brand-600 text-[11px] font-semibold">
+                        —
+                      </span>
+                    )}
                   </div>
 
-                  <div className="border-t border-linha pt-4 grid grid-cols-3 gap-3">
+                  <div className="border-t border-linha pt-4 grid grid-cols-3 gap-3 mt-auto">
                     <Stat value={s ? NUMBER_FORMAT.format(s.total) : '—'} label="artigos" />
-                    <Stat value="—" label="edições" />
+                    <Stat value={s?.issues ? NUMBER_FORMAT.format(s.issues) : '—'} label={s?.issues === 1 ? 'edição' : 'edições'} />
                     <Stat value={s?.since ? String(s.since) : '—'} label="desde" />
                   </div>
 

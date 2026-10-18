@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { MagazineName } from '../components/articles/MagazineCover'
 import { Bell, Bookmark, Check, Clock, Download, Quote } from 'lucide-react'
 import { fetchHistory, fetchSaved } from '../api/account'
 import { searchArticles } from '../api/articles'
@@ -108,8 +109,12 @@ export default function LoggedHome() {
     }
   }
 
-  const cardMeta = (a: Article) =>
-    [(a.authors ?? []).slice(0, 2).join('; ') || '—', magById.get(a.magazine_id)?.name ?? '—', a.publication_date ? new Date(a.publication_date).getFullYear() : '—'].join(' · ')
+  const cardMeta = (a: Article) => (
+    <>
+      {(a.authors ?? []).slice(0, 2).join('; ') || '—'} · <MagazineName magazine={magById.get(a.magazine_id)} /> ·{' '}
+      {a.publication_date ? new Date(a.publication_date).getFullYear() : '—'}
+    </>
+  )
 
   return (
     <main className="flex-1 bg-creme">

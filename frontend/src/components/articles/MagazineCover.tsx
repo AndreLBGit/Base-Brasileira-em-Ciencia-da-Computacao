@@ -10,6 +10,7 @@ const COVERS = [
 ]
 
 const SIZES = {
+  xs: 'w-[22px] h-[30px]',
   sm: 'w-[56px] h-[76px]',
   md: 'w-[76px] h-[102px]',
 }
@@ -57,22 +58,40 @@ export default function MagazineCover({ magazine, size = 'md' }: Props) {
   }
 
   const style = COVERS[(KNOWN[magazine.name] ?? magazine.id) % COVERS.length]
-  const compact = size === 'sm'
+  const compact = size === 'sm' || size === 'xs'
+  const tiny = size === 'xs'
   return (
     <div
-      className={`relative ${box} shrink-0 rounded-md overflow-hidden ${compact ? 'p-1.5' : 'p-2'} ${style.bg} ${style.ink}`}
+      className={`relative ${box} shrink-0 ${tiny ? 'rounded-[3px]' : 'rounded-md'} overflow-hidden ${
+        tiny ? 'p-0.5' : compact ? 'p-1.5' : 'p-2'
+      } ${style.bg} ${style.ink}`}
       role="img"
       aria-label={`Capa de ${magazine.description ?? magazine.name}`}
     >
-      <p className={`font-display font-bold leading-none tracking-[0.04em] ${compact ? 'text-xs' : 'text-[15px]'}`}>
-        {magazine.name.length > 6 ? magazine.name.slice(0, 6) : magazine.name}
+      <p className={`font-display font-bold leading-none tracking-[0.04em] ${tiny ? 'text-[8px]' : compact ? 'text-xs' : 'text-[15px]'}`}>
+        {tiny ? magazine.name.slice(0, 2) : magazine.name.length > 6 ? magazine.name.slice(0, 6) : magazine.name}
       </p>
-      <span className={`block h-[2px] mt-1.5 ${compact ? 'w-5' : 'w-7'} ${style.accent}`} aria-hidden="true" />
+      {!tiny && <span className={`block h-[2px] mt-1.5 ${compact ? 'w-5' : 'w-7'} ${style.accent}`} aria-hidden="true" />}
       {!compact && (
         <p className="mt-1.5 text-[6.5px] leading-[1.25] opacity-90 line-clamp-4">{magazine.description}</p>
       )}
-      <span className={`absolute -bottom-3 -right-2 w-9 h-9 rounded-full ${style.dot}`} aria-hidden="true" />
-      <span className={`absolute bottom-3 right-3 w-2.5 h-2.5 rounded-full ${style.accent}`} aria-hidden="true" />
+      {!tiny && (
+        <>
+          <span className={`absolute -bottom-3 -right-2 w-9 h-9 rounded-full ${style.dot}`} aria-hidden="true" />
+          <span className={`absolute bottom-3 right-3 w-2.5 h-2.5 rounded-full ${style.accent}`} aria-hidden="true" />
+        </>
+      )}
     </div>
+  )
+}
+
+/** Capa miniatura ao lado do nome da revista, para linhas de texto (listas, tabelas, metadados). */
+export function MagazineName({ magazine, className = '' }: { magazine?: Magazine; className?: string }) {
+  if (!magazine) return <span className={className}>—</span>
+  return (
+    <span className={`inline-flex items-center gap-1.5 align-middle ${className}`}>
+      <MagazineCover magazine={magazine} size="xs" />
+      <span>{magazine.name}</span>
+    </span>
   )
 }

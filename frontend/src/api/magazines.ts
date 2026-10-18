@@ -19,6 +19,8 @@ export interface MagazineStatsDto {
   issues: number | null
   with_doi: number
   issn: string | null
+  open_access: number
+  top_keywords: { keyword: string; count: number }[]
   types: Record<string, number>
 }
 

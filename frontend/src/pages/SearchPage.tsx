@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronDown, Download, Info, LayoutList, Table2, Search } from 'lucide-react'
-import MagazineCover from '../components/articles/MagazineCover'
+import MagazineCover, { MagazineName } from '../components/articles/MagazineCover'
 import { useSearch } from '../hooks/useSearch'
 import { useMagazines } from '../hooks/useMagazines'
 import { AREAS, inferArea } from '../data/areas'
@@ -117,6 +117,8 @@ function Select({
 interface FilterItem {
   key: string
   label: string
+  /** Capa miniatura antes do rotulo (filtro de revista) */
+  leading?: ReactNode
   count?: number
   checked?: boolean
   onToggle?: () => void
@@ -147,6 +149,7 @@ function FilterGroup({ title, items, placeholders }: { title: string; items: Fil
                 onChange={item.onToggle}
                 className="mt-0.5 w-4 h-4 shrink-0 accent-[#16325c]"
               />
+              {item.leading}
               <span className="flex-1 min-w-0 break-anywhere">{item.label}</span>
               <span className="text-xs text-tinta tabular-nums">
                 {item.count !== undefined ? NUMBER_FORMAT.format(item.count) : '—'}
@@ -274,17 +277,19 @@ function MagazineBars({ facets, magazines }: { facets?: SearchFacets; magazines:
     return [...(facets?.by_magazine ?? [])]
       .sort((a, b) => b.count - a.count)
       .slice(0, 4)
-      .map((f) => ({ name: byId.get(f.id)?.name ?? `#${f.id}`, count: f.count }))
+      .map((f) => ({ name: byId.get(f.id)?.name ?? `#${f.id}`, magazine: byId.get(f.id), count: f.count }))
   }, [facets, magazines])
   const max = Math.max(1, ...rows.map((r) => r.count))
-  const shown = rows.length > 0 ? rows : ['—', '—', '—', '—'].map((name) => ({ name, count: undefined }))
+  const shown = rows.length > 0 ? rows : ['—', '—', '—', '—'].map((name) => ({ name, magazine: undefined, count: undefined }))
 
   return (
     <ul className="flex flex-col gap-3.5">
       {shown.map((row, i) => (
         <li key={i}>
           <div className="flex items-center justify-between text-xs mb-1">
-            <span className="font-semibold text-brand-600">{row.name}</span>
+            <span className="font-semibold text-brand-600">
+              {row.magazine ? <MagazineName magazine={row.magazine} /> : row.name}
+            </span>
             <span className="tabular-nums">{row.count !== undefined ? NUMBER_FORMAT.format(row.count) : '—'}</span>
           </div>
           <div className="h-2 rounded-full bg-brand-50 overflow-hidden">
@@ -416,6 +421,7 @@ export default function SearchPage() {
   const magazineItems: FilterItem[] = magazines.map((m) => ({
     key: String(m.id),
     label: m.description ?? m.name,
+    leading: <MagazineCover magazine={m} size="xs" />,
     count: facets?.by_magazine?.find((f) => f.id === m.id)?.count,
     checked: filters.magazine_id === m.id,
     onToggle: () => patchFilters({ magazine_id: filters.magazine_id === m.id ? null : m.id }),
@@ -706,7 +712,7 @@ export default function SearchPage() {
                             </Link>
                           </td>
                           <td className="p-3 italic min-w-[180px]">{(a.authors ?? []).join(' · ') || '—'}</td>
-                          <td className="p-3">{magById.get(a.magazine_id)?.name ?? '—'}</td>
+                          <td className="p-3"><MagazineName magazine={magById.get(a.magazine_id)} /></td>
                           <td className="p-3 tabular-nums">{formatYear(a.publication_date)}</td>
                         </tr>
                       ))}
