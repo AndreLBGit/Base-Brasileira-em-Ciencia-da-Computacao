@@ -106,7 +106,7 @@ export default function Dropdown({
           role="listbox"
           aria-label={label}
           aria-activedescendant={`${id}-${active}`}
-          className={`absolute right-0 top-full mt-3 z-30 py-1.5 bg-white border border-linha rounded-[14px] shadow-card-hover text-left max-h-[340px] overflow-auto ${panelClassName}`}
+          className={`absolute right-0 top-full mt-3 z-30 py-1.5 bg-white border border-linha rounded-[14px] shadow-card-hover text-left max-h-[340px] overflow-auto scroll-bbcc ${panelClassName}`}
         >
           {options.map((option, i) => {
             const isSelected = option.value === value

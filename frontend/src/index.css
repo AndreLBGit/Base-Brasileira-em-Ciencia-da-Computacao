@@ -45,4 +45,27 @@
     overflow-wrap: anywhere;
     word-break: break-word;
   }
+
+  /* Barra de rolagem fina, nas cores da marca, para menus e listas com rolagem */
+  .scroll-bbcc {
+    scrollbar-width: thin;
+    scrollbar-color: #c3d1e3 transparent;
+  }
+  .scroll-bbcc:hover {
+    scrollbar-color: #94aecb transparent;
+  }
+  .scroll-bbcc::-webkit-scrollbar {
+    width: 8px;
+  }
+  .scroll-bbcc::-webkit-scrollbar-track {
+    background: transparent;
+    margin: 10px 0;
+  }
+  .scroll-bbcc::-webkit-scrollbar-thumb {
+    background: #c3d1e3;
+    border-radius: 9999px;
+  }
+  .scroll-bbcc::-webkit-scrollbar-thumb:hover {
+    background: #94aecb;
+  }
 }
